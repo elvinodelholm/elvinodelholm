@@ -34,7 +34,7 @@
       <div class="divider"></div>
 
   SEVERAL IMAGE PAIRS FOR ONE PROJECT — wrap them like this and the
-  script adds a column of dots to switch between them:
+  script adds an arrow on each side to step through them:
 
       <div class="pair-set" data-project="my-slug">
         <div class="pair"> two image-wrappers </div>
@@ -97,6 +97,7 @@
 html, body {
   height: 100%;
   overflow-anchor: none;
+
   font-family: 'ArialNarrow', sans-serif;
   line-height: var(--line-height);
   background-color: var(--bg);
@@ -277,55 +278,104 @@ body.about-open .meta { display: block; }
 }
 
 /* a project with more than one set of images. each .pair is a row of
-   two tiles; only the active one is shown, and the script adds the
-   column of dots that switches between them */
+   two tiles. the script puts the pairs side by side in a .pair-track
+   that scrolls sideways, and adds an arrow on each side of it.
+   the scrolling is the browser's own, so it follows the finger or
+   the trackpad all the way and then settles on the nearest pair */
 .pair-set {
   grid-column: 1 / -1;
   position: relative;
+  min-width: 0;
 }
 
+.pair-track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+
+  /* at the first and last pair, do not let the swipe carry over into
+     the browser's swipe-to-go-back */
+  overscroll-behavior-x: contain;
+
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pair-track::-webkit-scrollbar { display: none; }
+
 .pair {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--gap);
 }
-.pair:not(.pair-active) { display: none; }
 
-.pair-dots {
+/* the button is a strip as tall as the images, so it is easy to hit;
+   the triangle is only the visible part of it. drawn with clip-path
+   rather than typed, since arial narrow has no triangle and phones
+   like to swap the character for an emoji */
+.pair-arrow {
+  --arrow-gap: 60px;   /* between triangle and image */
+
   position: absolute;
   top: 0;
-  left: calc(100% + var(--gap));
+  bottom: 0;
+  width: calc(var(--arrow-gap) + 40px);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-}
-
-.pair-dot {
-  font: inherit;
-  line-height: 1;
-  color: var(--fg);
   appearance: none;
   -webkit-appearance: none;
   background: none;
   border: none;
   padding: 0;
+  color: var(--fg);
   cursor: pointer;
-
-  /* arial narrow has neither circle, so the browser used to fetch them
-     glyph by glyph from whatever fallback it liked — and it does not
-     have to pick the same font for ○ as for ●. two fonts means two
-     widths and two side bearings, which is what made the column jump.
-     naming a font that carries both settles it. */
-  font-family: var(--symbol-font);
-
-  /* and the box stays put regardless of what is drawn inside it */
-  display: inline-block;
-  width: 1em;
-  text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.pair-dot:hover { color: #fff; }
-.pair-dot:focus-visible { outline: 1px solid var(--fg); }
+.pair-prev { right: 100%; justify-content: flex-end;   padding-right: var(--arrow-gap); }
+.pair-next { left: 100%;  justify-content: flex-start; padding-left: var(--arrow-gap); }
+
+.pair-arrow::before {
+  content: '';
+  flex: none;
+  width: 13px;
+  height: 18px;
+  background-color: currentColor;
+  transition: transform 0.15s ease;
+}
+.pair-prev::before { clip-path: polygon(100% 0, 100% 100%, 0 50%); }
+.pair-next::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+
+.pair-arrow:hover { color: #fff; }
+.pair-prev:active::before { transform: translateX(-3px); }
+.pair-next:active::before { transform: translateX(3px); }
+.pair-arrow:focus { outline: none; }
+.pair-arrow:focus-visible { outline: 1px solid var(--fg); outline-offset: -8px; }
+
+/* the info and about texts reach into the margins where the arrows
+   sit. unless the screen is very wide, the arrows move to just below
+   the images while either is open, far enough in to clear the text */
+@media (min-width: 769px) and (max-width: 2050px) {
+  .layout:not(.info-hidden) .pair-arrow,
+  body.about-open .pair-arrow {
+    --inset: max(0px, calc(270px - (100vw - var(--grid-max)) / 2));
+    top: 100%;
+    bottom: auto;
+    width: 60px;
+    height: 58px;
+    padding: 0;
+  }
+  .layout:not(.info-hidden) .pair-prev,
+  body.about-open .pair-prev { right: auto; left: var(--inset); justify-content: flex-start; }
+  .layout:not(.info-hidden) .pair-next,
+  body.about-open .pair-next { left: auto; right: var(--inset); justify-content: flex-end; }
+}
 
 .image-wrapper:empty {
   aspect-ratio: 4 / 5;
@@ -401,15 +451,31 @@ body.about-open .meta { display: block; }
   .scroll-area { padding: 10px; }
   .grid { grid-template-columns: 1fr; }
 
-  /* no switching on mobile: one column, every pair shown in turn.
-     .pair-set is a plain block on desktop, where only one pair is
-     visible and spacing never comes up. here every pair shows, so it
-     needs a gap of its own — otherwise the last image of one pair
-     sits flush against the first of the next. */
-  .pair-set { display: grid; gap: var(--gap); }
-  .pair { grid-template-columns: 1fr; }
-  .pair:not(.pair-active) { display: grid; }
-  .pair-dots { display: none; }
+  /* one image at a time on mobile. the pairs dissolve and their images
+     line up in the track directly, so a swipe moves by one image. the
+     arrows go in a row underneath, where they also give away that
+     there is more to the side */
+  .pair-set {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .pair-track { flex: 0 0 100%; }
+  .pair { display: contents; }
+  .pair .image-wrapper {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .pair-arrow {
+    position: static;
+    width: 72px;
+    height: 48px;
+    padding: 0;
+  }
+  .pair-prev { justify-content: flex-start; }
+  .pair-next { justify-content: flex-end; }
 
   .mobile-header {
     display: flex;
@@ -567,6 +633,20 @@ body.about-open .meta { display: block; }
 
       <!-- shown at the top, before the first project -->
       <div class="project-copy active" data-project="none"></div>
+
+      <div class="project-copy" data-project="locked-in">
+        <div class="copy-head">
+          <b>LOCKED IN</b><br />
+          <i>Editorial Zine</i>
+        </div>
+        <div class="copy-body">
+          A zine about the image of breaking out vs locking in and their alleged shift in status amongst the young. Made out of found footage.
+          <div class="copy-credits">
+            <b>Art Direction &amp; Concept:</b> Elvin Odelholm<br />
+            <b>Studio:</b> Services Généraux
+          </div>
+        </div>
+      </div>
 
       <div class="project-copy" data-project="core-curriculum">
         <div class="copy-head">
@@ -734,6 +814,51 @@ body.about-open .meta { display: block; }
 
     <!-- EDIT 4 — IMAGES. Slug must match a text block in EDIT 3. -->
     <div class="grid">
+
+      <!-- LOCKED IN -->
+      <div class="pair-set" data-project="locked-in">
+
+        <div class="pair">
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-01.jpg" alt="" />
+          </div>
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-02.jpg" alt="" />
+          </div>
+        </div>
+
+        <div class="pair">
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-03.jpg" alt="" loading="lazy" />
+          </div>
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-04.jpg" alt="" loading="lazy" />
+          </div>
+        </div>
+
+        <div class="pair">
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-05.jpg" alt="" loading="lazy" />
+          </div>
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-06.jpg" alt="" loading="lazy" />
+          </div>
+        </div>
+
+        <div class="pair">
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-07.jpg" alt="" loading="lazy" />
+          </div>
+          <div class="image-wrapper" data-project="locked-in">
+            <img src="assets/locked-in-elvin_odelholm-08.jpg" alt="" loading="lazy" />
+          </div>
+        </div>
+
+      </div>
+
+      <div class="mobile-text" data-copy-for="locked-in"></div>
+
+      <div class="divider"></div>
 
       <!-- CORE CURRICULUM -->
       <div class="pair-set" data-project="core-curriculum">
@@ -1055,31 +1180,28 @@ document.querySelectorAll('.mobile-text[data-copy-for]').forEach(slot => {
   slot.insertBefore(label, body);
 });
 
-// a project can hold several image pairs. show the first, and give it
-// a dot per pair to switch with. built here rather than written into
-// the markup so the dots can never fall out of step with the pairs
+// a project can hold several image pairs. line them up in a track that
+// scrolls sideways, and add an arrow on each side. built here rather
+// than written into the markup, so a single pair never gets any
 document.querySelectorAll('.pair-set').forEach(set => {
   const pairs = set.querySelectorAll('.pair');
-  if (!pairs.length) return;
-
-  pairs[0].classList.add('pair-active');
   if (pairs.length < 2) return;
 
-  const dots = document.createElement('div');
-  dots.className = 'pair-dots';
+  const track = document.createElement('div');
+  track.className = 'pair-track';
+  pairs.forEach(pair => track.appendChild(pair));
+  set.appendChild(track);
 
-  pairs.forEach((pair, index) => {
-    const dot = document.createElement('button');
-    dot.type = 'button';
-    dot.className = 'pair-dot';
-    dot.dataset.pair = index;
-    dot.textContent = index === 0 ? '●' : '○';
-    dot.setAttribute('aria-label', 'Image set ' + (index + 1));
-    dot.setAttribute('aria-current', String(index === 0));
-    dots.appendChild(dot);
-  });
-
-  set.appendChild(dots);
+  [['prev', -1, 'Previous images'], ['next', 1, 'Next images']].forEach(
+    ([name, step, label]) => {
+      const arrow = document.createElement('button');
+      arrow.type = 'button';
+      arrow.className = 'pair-arrow pair-' + name;
+      arrow.dataset.step = step;
+      arrow.setAttribute('aria-label', label);
+      set.appendChild(arrow);
+    }
+  );
 });
 
 // clone the page 3x so the scroll can loop — DESKTOP ONLY.
@@ -1285,15 +1407,13 @@ window.addEventListener('resize', () => seat(true));
 
 /* loading order. the stamp is preloaded in the head, then the browser
    works down the document, so the first pair of each project arrives in
-   the order you scroll past it. the switched-off pairs carry
-   loading="lazy" and sit in a display:none box, which means the browser
-   never asks for them at all — nothing competes with the images on
-   screen. once the page has finished, fetch them quietly, two at a
-   time, so a dot click finds them already in cache rather than blank. */
+   the order you scroll past it. the pairs off to the side carry
+   loading="lazy", so nothing competes with the images on screen. once the page has finished, fetch them quietly, two at a
+   time, so stepping finds them already in cache rather than blank. */
 window.addEventListener('load', () => {
-  if (MOBILE.matches) return;   // every pair is visible here, lazy loading covers it
+  if (MOBILE.matches) return;   // saves data: there, loadAround fetches as you go
 
-  const hidden = document.querySelectorAll('.pair:not(.pair-active) img');
+  const hidden = document.querySelectorAll('.pair + .pair img');
   const urls = [...new Set([...hidden].map(img => img.getAttribute('src')))];
 
   let next = 0;
@@ -1319,29 +1439,126 @@ paneToggle.addEventListener('click', () => {
   seat(true);
 });
 
-// the dots that switch image pairs
-document.addEventListener('click', event => {
-  const dot = event.target.closest('.pair-dot');
-  if (!dot) return;
+// STEPPING THROUGH IMAGES. swiping and sideways scrolling are the
+// browser's own; the arrows and arrow keys scroll the same track
 
-  const slug = dot.closest('.pair-set').dataset.project;
-  const index = Number(dot.dataset.pair);
+const SMOOTH = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ? 'auto' : 'smooth';
 
-  // every project exists three times over because of the loop, so all
-  // three copies switch together or you would scroll round to the old one
-  document.querySelectorAll('.pair-set[data-project="' + slug + '"]').forEach(set => {
-    set.querySelectorAll('.pair').forEach((pair, i) => {
-      pair.classList.toggle('pair-active', i === index);
-    });
-    set.querySelectorAll('.pair-dot').forEach((d, i) => {
-      d.textContent = i === index ? '●' : '○';
-      d.setAttribute('aria-current', String(i === index));
-    });
+// what one step moves by: a pair on desktop, a single image on mobile
+function slidesOf(track) {
+  return [...track.querySelectorAll(MOBILE.matches ? '.image-wrapper' : '.pair')];
+}
+
+function slideLeft(slides, index) {
+  return slides[index].offsetLeft - slides[0].offsetLeft;
+}
+
+function currentSlide(track, slides) {
+  let nearest = 0;
+  slides.forEach((slide, i) => {
+    if (Math.abs(slideLeft(slides, i) - track.scrollLeft)
+      < Math.abs(slideLeft(slides, nearest) - track.scrollLeft)) nearest = i;
   });
+  return nearest;
+}
 
-  // pairs are rarely the same height, so the loop has to re-measure
-  measure();
-  normalize();
+// have the neighbours ready before they slide into view
+function loadAround(slides, index) {
+  slides.slice(Math.max(0, index - 1), index + 3).forEach(slide => {
+    slide.querySelectorAll('img').forEach(img => { img.loading = 'eager'; });
+  });
+}
+
+const tracks = [...document.querySelectorAll('.pair-track')];
+
+// where an arrow has sent a track that is still moving, so that quick
+// presses add up instead of being measured from halfway
+const headedFor = new Map();
+
+function settle(track) {
+  headedFor.delete(track);
+  const index = currentSlide(track, slidesOf(track));
+  const slug = track.parentElement.dataset.project;
+
+  // every project exists three times over because of the loop. bring the
+  // other copies along, or you would scroll round to the old image
+  tracks.forEach(other => {
+    if (other === track || other.parentElement.dataset.project !== slug) return;
+    const left = slideLeft(slidesOf(other), index);
+    if (Math.abs(other.scrollLeft - left) > 1) {
+      other.scrollTo({ left, behavior: 'instant' });
+    }
+  });
+}
+
+tracks.forEach(track => {
+  let timer = 0;
+  track.addEventListener('scroll', () => {
+    const slides = slidesOf(track);
+    loadAround(slides, currentSlide(track, slides));
+
+    // scrollend is missing in older safari, so wait for silence instead
+    clearTimeout(timer);
+    timer = setTimeout(() => settle(track), 150);
+  }, { passive: true });
+});
+
+// first neighbours, as soon as a project comes near the screen
+const nearObserver = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    loadAround(slidesOf(entry.target), 0);
+    nearObserver.unobserve(entry.target);
+  });
+}, { root: MOBILE.matches ? null : scrollArea, rootMargin: '100% 0px' });
+tracks.forEach(track => nearObserver.observe(track));
+
+function stepPair(set, step) {
+  const track = set.querySelector('.pair-track');
+  if (!track) return;
+  const slides = slidesOf(track);
+  const from = headedFor.has(track) ? headedFor.get(track) : currentSlide(track, slides);
+
+  // past the last one, go back to the first, and the other way round
+  const index = (from + step + slides.length) % slides.length;
+  headedFor.set(track, index);
+  loadAround(slides, index);
+  track.scrollTo({ left: slideLeft(slides, index), behavior: SMOOTH });
+}
+
+// the project nearest the middle of the window, if it has pairs to step
+// through. single-pair projects count as well, so that the keys never
+// change something you are not looking at
+function pairSetInView() {
+  const middle = window.innerHeight / 2;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  scrollArea.querySelectorAll('.pair-set, .grid > .image-wrapper').forEach(block => {
+    const box = block.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= window.innerHeight) return;
+    const distance = Math.max(box.top - middle, middle - box.bottom, 0);
+    if (distance < nearestDistance) { nearestDistance = distance; nearest = block; }
+  });
+  return nearest && nearest.querySelector('.pair-arrow') ? nearest : null;
+}
+
+// arrows
+document.addEventListener('click', event => {
+  const arrow = event.target.closest('.pair-arrow');
+  if (arrow) stepPair(arrow.closest('.pair-set'), Number(arrow.dataset.step));
+});
+
+// arrow keys. with a modifier held they belong to the browser
+// (cmd + left is "back"), so those are left alone
+window.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+
+  const set = pairSetInView();
+  if (!set) return;
+  event.preventDefault();
+  if (!event.repeat) stepPair(set, event.key === 'ArrowRight' ? 1 : -1);
 });
 
 // About button
